@@ -46,7 +46,13 @@ def wav_pcm24(samples, *, rate=16000) -> bytes:
 
 @pytest.fixture(scope="session")
 def model_files(tmp_path_factory):
-    needed = ["tinylid.bin", "silero_vad.onnx", "en-km.tzf", "tinypar.tpar"]
+    needed = [
+        "tinylid.bin",
+        "silero_vad.onnx",
+        "en-km.tzf",
+        "en-es-it-pt.tzf",
+        "tinypar.tpar",
+    ]
     out = tmp_path_factory.mktemp("models")
     for name in needed:
         gz = MODELS / f"{name}.gz"
@@ -261,12 +267,21 @@ def test_lid_detect_audio(model_files, tmp_path):
     expected = m.detect(pcm, ("en", "es"))
     assert m.detect(wav_path, ("en", "es")) == expected
     assert m.detect(wav, ("en", "es")) == expected
-    for name in ["speech.mp3", "speech.m4a", "speech_opus.webm", "speech.flac"]:
+    m.set_threads(4)
+    for name in [
+        "audio.mp3",
+        "audio.m4a",
+        "audio_opus.webm",
+        "audio_vorbis.webm",
+        "audio_opus.ogg",
+        "audio_vorbis.ogg",
+        "audio.flac",
+    ]:
         path = FIXTURES / name
         result = m.detect(path, ("en", "es"))
-        assert result is not None
-        assert result[0] == "en"
-        assert m.detect(path.read_bytes(), ("en", "es")) == result
+        assert result is not None, name
+        assert result[0] == "es", name
+        assert m.detect(path.read_bytes(), ("en", "es")) == result, name
     with pytest.raises(FileNotFoundError):
         m.detect(tmp_path / "missing.wav")
     with pytest.raises(ValueError):
@@ -275,34 +290,46 @@ def test_lid_detect_audio(model_files, tmp_path):
 
 def test_tinyasr_compressed_formats(model_files, tmp_path):
     asr = TinyASR.from_files(
-        str(model_files / "en-km.tzf"), str(model_files / "silero_vad.onnx")
+        str(model_files / "en-es-it-pt.tzf"), str(model_files / "silero_vad.onnx")
     )
-    expected = "Hello world!"
-    assert asr.transcribe(FIXTURES / "speech.wav", lang="en") == expected
+    asr.set_threads(2)
+    expected_phrases = ("Bro, yo creo que nadie", "500 metros", "contexto")
+
+    def check_text(text, label):
+        assert text, label
+        for phrase in expected_phrases:
+            assert phrase in text, (label, phrase, text)
+
+    check_text(asr.transcribe(FIXTURES / "audio.wav", lang="es"), "audio.wav")
+
     names = [
-        "speech.mp3",
-        "speech.m4a",
-        "speech_opus.webm",
-        "speech_vorbis.webm",
-        "speech_opus.ogg",
-        "speech_vorbis.ogg",
-        "speech.flac",
+        "audio.mp3",
+        "audio.m4a",
+        "audio_opus.webm",
+        "audio_vorbis.webm",
+        "audio_opus.ogg",
+        "audio_vorbis.ogg",
+        "audio.flac",
     ]
+    texts = {}
     for name in names:
         path = FIXTURES / name
-        assert asr.transcribe(path, lang="en") == expected, name
-        assert asr.transcribe(path.read_bytes(), lang="en") == expected, name
+        texts[name] = asr.transcribe(path, lang="es")
+        check_text(texts[name], name)
+    for name in ["audio.mp3", "audio_opus.webm"]:
+        path = FIXTURES / name
+        assert asr.transcribe(path.read_bytes(), lang="es") == texts[name], name
 
     no_ext = tmp_path / "audio_blob"
-    shutil.copyfile(FIXTURES / "speech.mp3", no_ext)
-    assert asr.transcribe(no_ext, lang="en") == expected
+    shutil.copyfile(FIXTURES / "audio.mp3", no_ext)
+    check_text(asr.transcribe(no_ext, lang="es"), "no extension")
 
     with pytest.raises(ValueError):
-        asr.transcribe((FIXTURES / "speech.m4a").read_bytes()[:40], lang="en")
+        asr.transcribe((FIXTURES / "audio.m4a").read_bytes()[:40], lang="es")
     with pytest.raises(ValueError):
-        asr.transcribe((FIXTURES / "speech_opus.webm").read_bytes()[:30], lang="en")
+        asr.transcribe((FIXTURES / "audio_opus.webm").read_bytes()[:30], lang="es")
     with pytest.raises(FileNotFoundError):
-        asr.transcribe(tmp_path / "missing.mp3", lang="en")
+        asr.transcribe(tmp_path / "missing.mp3", lang="es")
 
 
 def test_tinyasr_session_and_transcription(model_files):

@@ -259,9 +259,9 @@ does not modify its code and builds on top of it. The additions live in `python/
   `Session`, and iterable `Transcription`, with the GIL released around heavy calls and
   `lid.Model.from_pretrained`.
 - **Examples, tests, and fixtures**: `examples/transcribe_file.py`,
-  `examples/stream_microphone.py`, API tests, and audio fixtures in `tests/fixtures/`
-  (WAV, MP3, M4A, WebM, OGG, and FLAC) generated with FFmpeg. The tests do not need
-  FFmpeg at runtime.
+  `examples/stream_microphone.py`, API tests, and `tests/fixtures/audio.wav` together
+  with its MP3, M4A, WebM, OGG, and FLAC conversions generated with FFmpeg. The tests
+  do not need FFmpeg at runtime.
 
 Already part of the core: ASR inference, the `.tzf` model format, Silero VAD
 integration, `tinypar`, `tinylid`, streaming with events, and language identification.
